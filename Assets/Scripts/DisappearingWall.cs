@@ -1,4 +1,3 @@
-
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using System.Collections;
@@ -12,13 +11,16 @@ public class DisappearingWall : MonoBehaviour
     public Collider[] wallColliders = new Collider[3];
 
     [Header("Visibility Timing")]
-    public float minVisibleTime = 1f;
-    public float maxVisibleTime = 3f;
-
-    public float minInvisibleTime = 1f;
-    public float maxInvisibleTime = 3f;
+    public float minVisibleTime = 1.5f;
+    public float maxVisibleTime = 2.5f;
+    public float minInvisibleTime = 1.5f;
+    public float maxInvisibleTime = 2.5f;
+    public bool useFixedTiming = false;
+    public float startDelay = 0f;
 
     private bool isVisible = true;
+
+    public bool IsBarrierActive => isVisible;
 
     void Start()
     {
@@ -28,19 +30,26 @@ public class DisappearingWall : MonoBehaviour
 
     IEnumerator VisibilityCycle()
     {
+        if (startDelay > 0f)
+        {
+            yield return new WaitForSeconds(startDelay);
+        }
+
         while (true)
         {
             SetVisibility(true);
 
-            yield return new WaitForSeconds(
-                Random.Range(minVisibleTime, maxVisibleTime)
-            );
+            float visibleDuration = useFixedTiming
+                ? minVisibleTime
+                : Random.Range(minVisibleTime, maxVisibleTime);
+            yield return new WaitForSeconds(visibleDuration);
 
             SetVisibility(false);
 
-            yield return new WaitForSeconds(
-                Random.Range(minInvisibleTime, maxInvisibleTime)
-            );
+            float invisibleDuration = useFixedTiming
+                ? minInvisibleTime
+                : Random.Range(minInvisibleTime, maxInvisibleTime);
+            yield return new WaitForSeconds(invisibleDuration);
         }
     }
 
@@ -48,26 +57,53 @@ public class DisappearingWall : MonoBehaviour
     {
         isVisible = visible;
 
-        foreach (Renderer wall in wallRenderers)
+        if (wallRenderers != null)
         {
-            if (wall != null)
-                wall.enabled = visible;
+            foreach (Renderer wall in wallRenderers)
+            {
+                if (wall != null)
+                    wall.enabled = visible;
+            }
         }
 
-        foreach (Collider wall in wallColliders)
+        if (wallColliders != null)
         {
-            if (wall != null)
-                wall.enabled = visible;
+            foreach (Collider wall in wallColliders)
+            {
+                if (wall != null)
+                    wall.enabled = visible;
+            }
         }
     }
 
     private void OnTriggerEnter(Collider other)
     {
-        if (isVisible && other.CompareTag("Player"))
+        HandleHit(other.gameObject);
+    }
+
+    private void OnTriggerStay(Collider other)
+    {
+        HandleHit(other.gameObject);
+    }
+
+    private void HandleHit(GameObject hitObject)
+    {
+        if (!isVisible || !GameManager.IsGameplayActive)
+            return;
+
+        bool isPlayer = hitObject.CompareTag("Player") ||
+                        hitObject.GetComponentInParent<PlayerController>() != null;
+
+        if (!isPlayer)
+            return;
+
+        if (GameManager.Instance != null)
         {
-            SceneManager.LoadScene(
-                SceneManager.GetActiveScene().buildIndex
-            );
+            GameManager.Instance.TriggerGameOver("Touched a Neon Light Barrier!");
+        }
+        else
+        {
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
     }
 }

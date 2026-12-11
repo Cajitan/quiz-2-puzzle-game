@@ -1,4 +1,3 @@
-
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -11,11 +10,10 @@ public class MovingObstacle : MonoBehaviour
     }
 
     [Header("Movement")]
-    public MovementDirection movementDirection =
-        MovementDirection.LeftRight;
-
+    public MovementDirection movementDirection = MovementDirection.LeftRight;
     public float moveDistance = 3f;
     public float moveSpeed = 2f;
+    public float phaseOffset = 0f;
 
     [Header("Rotation")]
     public float rotationSpeed = 180f;
@@ -23,29 +21,32 @@ public class MovingObstacle : MonoBehaviour
     [Header("Debug Ray")]
     public float rayLength = 2f;
     public float rayThickness = 0.08f;
-    public Color rayColor = Color.green;
+    public Color rayColor = Color.red;
 
     private Vector3 startPosition;
+    private float elapsedTime = 0f;
 
     void Start()
     {
         startPosition = transform.position;
+        elapsedTime = phaseOffset;
     }
 
     void Update()
     {
-        float phase = Time.time * moveSpeed;
+        if (!GameManager.IsGameplayActive)
+            return;
 
-        float movement = Mathf.PingPong(
-            phase, moveDistance * 2f
-        ) - moveDistance;
+        elapsedTime += Time.deltaTime;
 
-        transform.position = startPosition +
-            GetMovementAxis() * movement;
+        if (moveDistance > 0.001f && moveSpeed > 0.001f)
+        {
+            float phase = elapsedTime * moveSpeed;
+            float movement = Mathf.PingPong(phase, moveDistance * 2f) - moveDistance;
+            transform.position = startPosition + GetMovementAxis() * movement;
+        }
 
-        transform.Rotate(
-            Vector3.up * rotationSpeed * Time.deltaTime
-        );
+        transform.Rotate(Vector3.up * rotationSpeed * Time.deltaTime);
     }
 
     Vector3 GetMovementAxis()
@@ -57,20 +58,11 @@ public class MovingObstacle : MonoBehaviour
 
     void OnDrawGizmos()
     {
-        float phase = Application.isPlaying
-            ? Time.time * moveSpeed
-            : 0f;
-
+        float phase = Application.isPlaying ? elapsedTime * moveSpeed : phaseOffset * moveSpeed;
         Vector3 axis = GetMovementAxis();
-
-        Vector3 direction =
-            Mathf.Cos(phase) >= 0f ? axis : -axis;
-
-        Vector3 origin = transform.position +
-            Vector3.up * 0.2f;
-
-        Vector3 endpoint = origin +
-            direction * rayLength;
+        Vector3 direction = Mathf.Cos(phase) >= 0f ? axis : -axis;
+        Vector3 origin = transform.position + Vector3.up * 0.2f;
+        Vector3 endpoint = origin + direction * rayLength;
 
         Gizmos.color = rayColor;
         Gizmos.DrawLine(origin, endpoint);
@@ -79,11 +71,32 @@ public class MovingObstacle : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        if (other.CompareTag("Player"))
+        HandleHit(other.gameObject);
+    }
+
+    private void OnCollisionEnter(Collision collision)
+    {
+        HandleHit(collision.gameObject);
+    }
+
+    private void HandleHit(GameObject hitObject)
+    {
+        if (!GameManager.IsGameplayActive)
+            return;
+
+        bool isPlayer = hitObject.CompareTag("Player") ||
+                        hitObject.GetComponentInParent<PlayerController>() != null;
+
+        if (!isPlayer)
+            return;
+
+        if (GameManager.Instance != null)
         {
-            SceneManager.LoadScene(
-                SceneManager.GetActiveScene().buildIndex
-            );
+            GameManager.Instance.TriggerGameOver("Hit a Red Obstacle!");
+        }
+        else
+        {
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
     }
 }
